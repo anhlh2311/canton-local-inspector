@@ -48,6 +48,22 @@ describe('proxyRequestDecision', () => {
     ).toBe(true)
   })
 
+  it('denies a missing or blank HTTP method', () => {
+    expect(proxyWriteRejection(undefined, '/v2/commands/submit-and-wait')).toEqual({
+      status: 403,
+      body: { error: 'HTTP method is required' },
+    })
+    expect(proxyRequestDecision('', '/v2/commands/submit-and-wait')).toEqual({
+      allowed: false,
+      reason: 'HTTP method is required',
+    })
+    expect(proxyRequestDecision(null, '/v2/version')).toEqual({
+      allowed: false,
+      reason: 'HTTP method is required',
+    })
+    expect(proxyRequestDecision('   ', '/v2/version').allowed).toBe(false)
+  })
+
   it('returns a 403 body only when the decision denies the call', () => {
     expect(proxyWriteRejection('POST', '/v2/state/active-contracts')).toBeNull()
     expect(proxyWriteRejection('POST', '/v2/commands/submit-and-wait')).toEqual({

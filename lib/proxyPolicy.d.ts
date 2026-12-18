@@ -16,10 +16,13 @@ export interface ProxyWriteRejection {
 
 export declare function canonicalProxyPath(pathname: string): string
 
-export declare function proxyRequestDecision(method: string, pathname: string): ProxyAllow | ProxyDeny
+export declare function proxyRequestDecision(
+  method: string | null | undefined,
+  pathname: string,
+): ProxyAllow | ProxyDeny
 
 export declare function proxyWriteRejection(
-  method: string | undefined,
+  method: string | null | undefined,
   pathname: string,
 ): ProxyWriteRejection | null
 
