@@ -1,7 +1,16 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { jwtVerify } from 'jose'
 import { Redis } from '@upstash/redis'
 import { Resend } from 'resend'
+import { authorizeSession, requireAdmin } from '../../lib/sessionAuth.js'
+
+function sessionDeps() {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN
+  return {
+    authSecret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
+    redis: url && token ? new Redis({ url, token }) : null,
+  }
+}
 
 /**
  * Invite management endpoints (admin only).
@@ -24,28 +33,13 @@ function getRedis(): Redis {
   })
 }
 
-async function verifyAdmin(req: VercelRequest): Promise<{ userId: string; email: string } | null> {
-  const authSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET
-  if (!authSecret) return null
-
-  const cookieHeader = req.headers.cookie || ''
-  const match = cookieHeader.match(/canton-session=([^;]+)/)
-  if (!match) return null
-
-  try {
-    const { payload } = await jwtVerify(match[1], new TextEncoder().encode(authSecret))
-    if (payload.role !== 'admin') return null
-    return { userId: payload.sub as string, email: payload.email as string }
-  } catch {
-    return null
-  }
-}
-
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(204).end()
 
-  const admin = await verifyAdmin(req)
-  if (!admin) return res.status(403).json({ error: 'Admin access required' })
+  const admin = requireAdmin(await authorizeSession(req.headers.cookie || '', sessionDeps()))
+  if (!admin.ok) {
+    return res.status(admin.status).json({ error: admin.error })
+  }
 
   const redis = getRedis()
 
@@ -88,7 +82,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const invite: InviteRecord = {
       role,
-      invitedBy: admin.email,
+      invitedBy: admin.email ?? '',
       createdAt: new Date().toISOString(),
     }
     await Promise.all([

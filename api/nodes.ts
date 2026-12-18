@@ -1,7 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { jwtVerify } from 'jose'
 import { Redis } from '@upstash/redis'
-import type { JWTPayload } from 'jose'
+import { authorizeSession, requireAdmin } from '../lib/sessionAuth.js'
+
+function sessionDeps() {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN
+  return {
+    authSecret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
+    redis: url && token ? new Redis({ url, token }) : null,
+  }
+}
 
 /**
  * Manage server-stored node configurations.
@@ -26,21 +34,6 @@ function getRedis(): Redis {
   })
 }
 
-async function verifySession(req: VercelRequest): Promise<{ authenticated: boolean; role?: string }> {
-  const authSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET
-  if (!authSecret) return { authenticated: true, role: 'admin' }
-  const cookieHeader = req.headers.cookie || ''
-  const match = cookieHeader.match(/canton-session=([^;]+)/)
-  if (!match) return { authenticated: false }
-  try {
-    const { payload } = await jwtVerify(match[1], new TextEncoder().encode(authSecret))
-    if ((payload as JWTPayload & { denied?: boolean }).denied) return { authenticated: false }
-    return { authenticated: true, role: (payload as JWTPayload & { role?: string }).role }
-  } catch {
-    return { authenticated: false }
-  }
-}
-
 // Connection & metadata only — OAuth2 credentials live in canton:creds:{nodeId}
 interface StoredNodeConfig {
   id: string
@@ -62,9 +55,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(204).end()
   }
 
-  const session = await verifySession(req)
-  if (!session.authenticated) {
-    return res.status(401).json({ error: 'Authentication required' })
+  const session = await authorizeSession(req.headers.cookie || '', sessionDeps())
+  if (!session.ok) {
+    return res.status(session.status).json({ error: session.error })
   }
 
   const redis = getRedis()
@@ -82,9 +75,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ nodes })
   }
 
-  // POST / DELETE require admin
-  if (session.role !== 'admin') {
-    return res.status(403).json({ error: 'Admin access required' })
+  const admin = requireAdmin(session)
+  if (!admin.ok) {
+    return res.status(admin.status).json({ error: admin.error })
   }
 
   // POST — save a node config

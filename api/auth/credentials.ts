@@ -1,7 +1,16 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { jwtVerify } from 'jose'
 import { Redis } from '@upstash/redis'
 import { mergeNodeCredentials, publicCredentialFields } from '../../lib/nodeCredentials.js'
+import { authorizeSession, requireAdmin } from '../../lib/sessionAuth.js'
+
+function sessionDeps() {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN
+  return {
+    authSecret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
+    redis: url && token ? new Redis({ url, token }) : null,
+  }
+}
 
 /**
  * Manage OAuth2 credentials for dynamically-added nodes.
@@ -36,21 +45,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(204).end()
   }
 
-  // Require admin role to manage node credentials
-  const authSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET
-  if (authSecret) {
-    const cookieHeader = req.headers.cookie || ''
-    const match = cookieHeader.match(/canton-session=([^;]+)/)
-    let authorized = false
-    if (match) {
-      try {
-        const { payload } = await jwtVerify(match[1], new TextEncoder().encode(authSecret))
-        authorized = payload.role === 'admin'
-      } catch { /* invalid token */ }
-    }
-    if (!authorized) {
-      return res.status(403).json({ error: 'Admin access required' })
-    }
+  const admin = requireAdmin(await authorizeSession(req.headers.cookie || '', sessionDeps()))
+  if (!admin.ok) {
+    return res.status(admin.status).json({ error: admin.error })
   }
 
   const redis = getRedis()

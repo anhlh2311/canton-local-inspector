@@ -1,9 +1,18 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { jwtVerify } from 'jose'
 import { ledgerGatewayHeaders } from '../lib/ledgerGateway.js'
 import { applyLighthouseAuth } from '../lib/lighthouseAuth.js'
 import { allowedProxyHosts, isAllowedProxyHost, proxyWriteRejection } from '../lib/proxyPolicy.js'
 import { Redis } from '@upstash/redis'
+import { authorizeSession } from '../lib/sessionAuth.js'
+
+function sessionDeps() {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN
+  return {
+    authSecret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
+    redis: url && token ? new Redis({ url, token }) : null,
+  }
+}
 
 /**
  * Canton API proxy serverless function.
@@ -65,21 +74,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(204).end()
   }
 
-  // Require valid user session to proxy Canton API requests
-  const authSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET
-  if (authSecret) {
-    const cookieHeader = req.headers.cookie || ''
-    const match = cookieHeader.match(/canton-session=([^;]+)/)
-    let authenticated = false
-    if (match) {
-      try {
-        const { payload } = await jwtVerify(match[1], new TextEncoder().encode(authSecret))
-        authenticated = !payload.denied
-      } catch { /* invalid token */ }
-    }
-    if (!authenticated) {
-      return res.status(401).json({ error: 'Authentication required' })
-    }
+  const session = await authorizeSession(req.headers.cookie || '', sessionDeps())
+  if (!session.ok) {
+    return res.status(session.status).json({ error: session.error })
   }
 
   // Path comes from rewrite query param

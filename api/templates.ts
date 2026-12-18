@@ -1,5 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { Redis } from '@upstash/redis'
+import { authorizeSession } from '../lib/sessionAuth.js'
+
+function sessionDeps() {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN
+  return {
+    authSecret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
+    redis: url && token ? new Redis({ url, token }) : null,
+  }
+}
 
 /**
  * Returns the pre-built template index for a node from Redis.
@@ -31,6 +41,11 @@ function getRedis(): Redis {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(204).end()
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
+
+  const session = await authorizeSession(req.headers.cookie || '', sessionDeps())
+  if (!session.ok) {
+    return res.status(session.status).json({ error: session.error })
+  }
 
   const redis = getRedis()
 

@@ -1,8 +1,17 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { jwtVerify } from 'jose'
 import { Redis } from '@upstash/redis'
 import { ledgerGatewayHeaders } from '../../lib/ledgerGateway.js'
 import { resolveTokenAudience } from '../../lib/tokenAudience.js'
+import { authorizeSession } from '../../lib/sessionAuth.js'
+
+function sessionDeps() {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN
+  return {
+    authSecret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
+    redis: url && token ? new Redis({ url, token }) : null,
+  }
+}
 
 /**
  * OAuth2 token exchange serverless function.
@@ -53,28 +62,14 @@ async function getStoredCredentials(nodeId: string): Promise<NodeAuthConfig | nu
   return redis.get<NodeAuthConfig>(`canton:creds:${nodeId}`)
 }
 
-async function verifySession(req: VercelRequest): Promise<boolean> {
-  const authSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET
-  if (!authSecret) return true // No auth configured — allow (local dev / unconfigured)
-  const cookieHeader = req.headers.cookie || ''
-  const match = cookieHeader.match(/canton-session=([^;]+)/)
-  if (!match) return false
-  try {
-    const { payload } = await jwtVerify(match[1], new TextEncoder().encode(authSecret))
-    return !payload.denied // Authenticated and not denied
-  } catch {
-    return false
-  }
-}
-
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  // Require valid user session to get Canton node tokens
-  if (!(await verifySession(req))) {
-    return res.status(401).json({ error: 'Authentication required' })
+  const session = await authorizeSession(req.headers.cookie || '', sessionDeps())
+  if (!session.ok) {
+    return res.status(session.status).json({ error: session.error })
   }
 
   const { nodeId } = req.body ?? {}
