@@ -221,7 +221,7 @@ Editors should create a **separate read-only OAuth client** for the inspector, n
 - **Admin self-protection**: Admin cannot demote or remove themselves
 - **CSRF protection**: SameSite=Lax cookie attribute prevents cross-site request forgery
 - **Authenticated API endpoints**: Canton token exchange, proxy, and credentials endpoints require a valid session cookie when `AUTH_SECRET` is set
-- **Proxy write denial**: `/api/proxy` rejects Ledger API writes (`POST /v2/commands`, interactive submission, party allocation, user and rights changes, package upload) and Validator API calls other than `GET /api/validator/v0/scan-proxy/*`. `POST /v2/state/active-contracts` and `POST /v2/events/events-by-contract-id` stay allowed
+- **Proxy write denial**: `/api/proxy` rejects Ledger API writes (`POST /v2/commands`, interactive submission, party allocation, user creation, package upload) and Validator API calls other than `GET /api/validator/v0/scan-proxy/*`. `POST /v2/state/active-contracts`, `POST /v2/events/events-by-contract-id`, and a user-rights POST that grants only `CanReadAsAnyParty` stay allowed. Prefixes such as `/mpch/api/json-api` are included.
 - **Proxy hosts**: `/api/proxy` forwards only to `CANTON_ALLOWED_TARGETS`, `CANTON_JSON_API_URL`, `CANTON_VALIDATOR_API_URL`, origins saved on server-stored nodes, `lighthouse.xyz`, and `lighthouse.devnet.cantonloop.com`
 - **Read-only node credential**: the proxy denial is not a substitute for a Canton user that lacks `CanActAs`, `ParticipantAdmin`, and party-allocation rights. Operators should still give the inspector its own read-only OAuth client
 - **Admin-only credentials endpoint**: Only admins can store/modify server-side Canton node credentials

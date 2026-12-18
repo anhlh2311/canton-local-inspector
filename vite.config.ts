@@ -195,7 +195,7 @@ function dynamicProxyPlugin(): Plugin {
         req.on('data', (chunk: Buffer) => chunks.push(chunk))
         req.on('end', () => {
           const body = Buffer.concat(chunks)
-          const guarded = guardProxyRequest(req.method, targetOrigin, targetPath)
+          const guarded = guardProxyRequest(req.method, targetOrigin, targetPath, '', body)
           if (!guarded.ok) {
             res.statusCode = guarded.status
             res.setHeader('Content-Type', 'application/json')

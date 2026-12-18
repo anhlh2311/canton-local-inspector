@@ -17,6 +17,9 @@ describe('proxyRequestDecision', () => {
     expect(proxyRequestDecision('GET', '/v2/packages').allowed).toBe(true)
     expect(proxyRequestDecision('POST', '/v2/state/active-contracts').allowed).toBe(true)
     expect(proxyRequestDecision('POST', '/kairo/v2/events/events-by-contract-id').allowed).toBe(true)
+    expect(
+      proxyRequestDecision('POST', '/mpch/api/json-api/v2/events/events-by-contract-id').allowed,
+    ).toBe(true)
   })
 
   it('rejects ledger writes, including tenant-prefixed paths', () => {
@@ -71,6 +74,30 @@ describe('proxyRequestDecision', () => {
       status: 403,
       body: { error: 'Ledger write is not allowed through the inspector proxy' },
     })
+  })
+
+  it('allows a rights POST that grants only CanReadAsAnyParty', () => {
+    const grant = {
+      userId: 'bHL8VuqmUgQZFesBYrr3XpIkLGfvvGcb@clients',
+      identityProviderId: '',
+      rights: [{ kind: { CanReadAsAnyParty: { value: {} } } }],
+    }
+    const path = '/mpch/api/json-api/v2/users/bHL8VuqmUgQZFesBYrr3XpIkLGfvvGcb@clients/rights'
+    expect(proxyRequestDecision('POST', path, grant).allowed).toBe(true)
+    expect(proxyWriteRejection('POST', path, JSON.stringify(grant))).toBeNull()
+    expect(
+      proxyRequestDecision('POST', path, {
+        rights: [{ kind: { CanActAs: { value: { party: 'alice' } } } }],
+      }).allowed,
+    ).toBe(false)
+    expect(
+      proxyRequestDecision('POST', path, {
+        rights: [
+          { kind: { CanReadAsAnyParty: { value: {} } } },
+          { kind: { CanActAs: { value: { party: 'alice' } } } },
+        ],
+      }).allowed,
+    ).toBe(false)
   })
 
   it('allows json-api query posts and rejects json-api writes', () => {

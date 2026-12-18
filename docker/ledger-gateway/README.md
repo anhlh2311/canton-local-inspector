@@ -137,7 +137,7 @@ NPM Proxy Hosts must have Websockets enabled (they already do if HTTP through th
 
 HTTP requests that present `X-Ledger-Gateway-Secret` are still limited by path:
 
-- Ledger host: `GET` and `HEAD` under `/v2/`, plus `POST /v2/state/active-contracts` and `POST /v2/events/events-by-contract-id`. Tenant prefixes such as `/mcph` are included. Other methods, including command submission and party allocation, return 403.
+- Ledger host: `GET` and `HEAD` under any path that contains `/v2/`, plus `POST` to `active-contracts`, `events-by-contract-id`, and `/v2/users/{id}/rights`. Prefixes such as `/mpch/api/json-api` are included. Other methods, including command submission and party allocation, return 403. Caddy cannot read the rights body, so a rights POST that grants `CanActAs` is still a Canton-side denial.
 - Validator host: `GET` and `HEAD` under `/api/validator/v0/scan-proxy/`. Other validator calls return 403.
 - Auth host: unchanged. Only the OAuth token `POST` is proxied.
 

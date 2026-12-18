@@ -166,7 +166,7 @@ router.use((req, res, next) => {
     }
     const restPath = remoteMatch[2]
     const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : ''
-    const guarded = guardProxyRequest(req.method, targetOrigin, restPath, qs)
+    const guarded = guardProxyRequest(req.method, targetOrigin, restPath, qs, req.body)
     if (!guarded.ok) {
       return res.status(guarded.status).json(guarded.body)
     }

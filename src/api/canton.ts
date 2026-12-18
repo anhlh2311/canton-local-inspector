@@ -802,8 +802,6 @@ export async function grantReadAsAnyParty(node: NodeConfig, token: string, userI
   }
   const client = createJsonApiClient(node, token)
   try {
-    // The hosted proxy returns 403 for this POST. The catch below already ignores
-    // that failure. On a hosted node the OAuth user must already have CanReadAsAnyParty.
     await client.post(`/v2/users/${encodeURIComponent(userId)}/rights`, {
       userId,
       identityProviderId: '',

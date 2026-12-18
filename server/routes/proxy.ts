@@ -76,7 +76,7 @@ router.use((req, res, next) => {
     }
   }
   const queryString = queryParams.toString()
-  const guarded = guardProxyRequest(req.method, targetOrigin, restPath, queryString)
+  const guarded = guardProxyRequest(req.method, targetOrigin, restPath, queryString, req.body)
   if (!guarded.ok) {
     return res.status(guarded.status).json(guarded.body)
   }

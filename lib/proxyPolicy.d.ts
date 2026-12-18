@@ -19,11 +19,13 @@ export declare function canonicalProxyPath(pathname: string): string
 export declare function proxyRequestDecision(
   method: string | null | undefined,
   pathname: string,
+  body?: unknown,
 ): ProxyAllow | ProxyDeny
 
 export declare function proxyWriteRejection(
   method: string | null | undefined,
   pathname: string,
+  body?: unknown,
 ): ProxyWriteRejection | null
 
 export interface GuardedProxySuccess {
@@ -43,6 +45,7 @@ export declare function guardProxyRequest(
   targetOrigin: string,
   restPath: string,
   extraQuery?: string,
+  body?: unknown,
 ): GuardedProxySuccess | GuardedProxyFailure
 
 export declare function hostnameOf(originOrUrl: string): string
