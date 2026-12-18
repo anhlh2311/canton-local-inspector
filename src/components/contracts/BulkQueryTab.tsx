@@ -226,6 +226,7 @@ export function BulkQueryTab() {
   const [results, setResults] = useState<BulkQueryPartyResult[] | null>(null)
   const [cancelled, setCancelled] = useState(false)
   const [hideEmpty, setHideEmpty] = useState(true)
+  const [hideUnlabeled, setHideUnlabeled] = useState(false)
   const [search, setSearch] = useState('')
 
   const [seenNodeId, setSeenNodeId] = useState(node.id)
@@ -254,10 +255,11 @@ export function BulkQueryTab() {
     const query = search.trim().toLowerCase()
     return rows.filter((row) => {
       if (hideEmpty && row.contracts.length === 0 && !row.error && !row.truncated) return false
+      if (hideUnlabeled && !row.label?.trim()) return false
       if (!query) return true
       return row.partyId.toLowerCase().includes(query) || (row.label?.toLowerCase().includes(query) ?? false)
     })
-  }, [rows, hideEmpty, search])
+  }, [rows, hideEmpty, hideUnlabeled, search])
 
   const withContracts = rows.filter((row) => row.contracts.length > 0).length
   const empty = rows.filter((row) => row.contracts.length === 0 && !row.error && !row.truncated).length
@@ -560,11 +562,19 @@ export function BulkQueryTab() {
                 className="h-8 w-full sm:max-w-xs rounded-md border border-input bg-transparent px-3 text-sm"
                 aria-label="Filter results"
               />
-              <div className="flex items-center gap-2">
-                <Switch id="hide-empty-parties" checked={hideEmpty} onCheckedChange={setHideEmpty} />
-                <label htmlFor="hide-empty-parties" className="text-xs text-muted-foreground">
-                  Hide parties with no contracts
-                </label>
+              <div className="flex flex-col gap-2 sm:items-end">
+                <div className="flex items-center gap-2">
+                  <Switch id="hide-empty-parties" checked={hideEmpty} onCheckedChange={setHideEmpty} />
+                  <label htmlFor="hide-empty-parties" className="text-xs text-muted-foreground">
+                    Hide parties with no contracts
+                  </label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Switch id="hide-unlabeled-parties" checked={hideUnlabeled} onCheckedChange={setHideUnlabeled} />
+                  <label htmlFor="hide-unlabeled-parties" className="text-xs text-muted-foreground">
+                    Hide wallets without a user or email
+                  </label>
+                </div>
               </div>
             </div>
             <div className="space-y-2 max-h-[80vh] overflow-y-auto">
@@ -572,7 +582,9 @@ export function BulkQueryTab() {
                 <p className="text-sm text-muted-foreground">
                   {hideEmpty && empty > 0 && withContracts === 0
                     ? 'None of the queried parties have contracts for this filter.'
-                    : 'No parties match this filter.'}
+                    : hideUnlabeled
+                      ? 'No parties with a user or email match this filter.'
+                      : 'No parties match this filter.'}
                 </p>
               ) : (
                 visibleRows.map((row) => <PartyResultCard key={row.partyId} row={row} />)

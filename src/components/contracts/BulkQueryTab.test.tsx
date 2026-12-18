@@ -127,4 +127,23 @@ describe('BulkQueryTab', () => {
     expect(allocationOptions.length).toBeGreaterThan(0)
     expect(screen.queryByRole('option', { name: /Amulet/ })).toBeNull()
   })
+
+  it('hides wallets that have no user or email', async () => {
+    render(<BulkQueryTab />)
+    uploadParties()
+    expect(await screen.findByText('2 parties loaded')).toBeTruthy()
+
+    fireEvent.change(screen.getByPlaceholderText('Search or select a template...'), {
+      target: { value: '#pkg:Mod:Holding' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Query contracts' }))
+
+    expect(await screen.findByText('2 with contracts')).toBeTruthy()
+    expect(screen.getAllByText('hint::bbb')).toHaveLength(2)
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Hide wallets without a user or email' }))
+
+    expect(screen.getAllByText('hint::bbb')).toHaveLength(1)
+    expect(screen.getAllByText('a@example.com').length).toBeGreaterThan(0)
+  })
 })
