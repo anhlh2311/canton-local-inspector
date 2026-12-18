@@ -30,6 +30,7 @@ import { useActiveContracts, useFlatUsers, useLedgerEnd, useNodeConfig, useDisco
 import { buildTemplateFilter, buildInterfaceFilter, getAuthToken, getEventsByContractId } from '@/api/canton'
 import { cn, truncateId } from '@/lib/utils'
 import { BulkQueryTab } from '@/components/contracts/BulkQueryTab'
+import { KNOWN_INTERFACE_OPTIONS } from '@/lib/knownInterfaces'
 import type { ActiveContract } from '@/types/canton'
 
 // Badge style helpers — conditionally switch between light/dark since Tailwind v4
@@ -628,7 +629,15 @@ function InterfaceQueryTab() {
             </div>
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">Interface ID</label>
-              <ClearableInput placeholder="#package:Module:Interface" value={interfaceId} onChange={setInterfaceId} />
+              <AutocompleteInput
+                placeholder="Search or select an interface..."
+                value={interfaceId}
+                onChange={setInterfaceId}
+                options={KNOWN_INTERFACE_OPTIONS}
+              />
+              <p className="text-[10px] text-muted-foreground mt-1">
+                Suggestions are the Splice token interfaces. Any other interface ID can be typed in.
+              </p>
             </div>
           </div>
           {queryRequest && (
