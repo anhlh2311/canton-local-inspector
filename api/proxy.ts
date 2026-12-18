@@ -2,6 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { jwtVerify } from 'jose'
 import { ledgerGatewayHeaders } from '../lib/ledgerGateway.js'
 import { applyLighthouseAuth } from '../lib/lighthouseAuth.js'
+import { allowedProxyHosts, isAllowedProxyHost, proxyWriteRejection } from '../lib/proxyPolicy.js'
+import { Redis } from '@upstash/redis'
 
 /**
  * Canton API proxy serverless function.
@@ -27,20 +29,27 @@ function getAllowedTargets(): string[] {
   return targets
 }
 
-const ALLOWED_TARGETS = getAllowedTargets()
-
-function isAllowedTarget(url: string): boolean {
-  if (ALLOWED_TARGETS.length === 0) return true
+async function redisNodeOrigins(): Promise<string[]> {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN
+  if (!url || !token) return []
   try {
-    const targetHost = new URL(url).hostname
-    return ALLOWED_TARGETS.some((allowed) => {
-      try {
-        // Match by hostname — allows different ports/paths on the same host
-        return new URL(allowed).hostname === targetHost
-      } catch { return url.startsWith(allowed) }
-    })
+    const redis = new Redis({ url, token })
+    const nodeIds = (await redis.smembers('canton:nodes:list')) as string[]
+    if (!nodeIds.length) return []
+    const pipeline = redis.pipeline()
+    for (const id of nodeIds) pipeline.get(`canton:node:${id}`)
+    const results = await pipeline.exec()
+    const origins: string[] = []
+    for (const node of results) {
+      if (!node || typeof node !== 'object') continue
+      const record = node as { jsonApiUrl?: string; validatorApiUrl?: string }
+      if (record.jsonApiUrl) origins.push(record.jsonApiUrl)
+      if (record.validatorApiUrl) origins.push(record.validatorApiUrl)
+    }
+    return origins
   } catch {
-    return ALLOWED_TARGETS.some((allowed) => url.startsWith(allowed))
+    return []
   }
 }
 
@@ -114,9 +123,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   } catch { /* continue */ }
 
-  // Allow pre-configured targets from env, plus any HTTPS target
-  // (dynamic nodes added via Settings UI use HTTPS endpoints)
-  if (!isAllowedTarget(targetOrigin + restPath) && !targetOrigin.startsWith('https://')) {
+  const rejection = proxyWriteRejection(req.method, restPath)
+  if (rejection) {
+    return res.status(rejection.status).json(rejection.body)
+  }
+
+  const allowedHosts = allowedProxyHosts(process.env.CANTON_ALLOWED_TARGETS, [
+    ...getAllowedTargets(),
+    ...(await redisNodeOrigins()),
+  ])
+  if (!isAllowedProxyHost(targetOrigin, allowedHosts)) {
     return res.status(403).json({ error: `Target URL not allowed: ${targetOrigin}` })
   }
 
@@ -131,7 +147,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const fetchOptions: RequestInit = {
-      method: req.method || 'GET',
+      method: req.method,
       headers,
     }
 
