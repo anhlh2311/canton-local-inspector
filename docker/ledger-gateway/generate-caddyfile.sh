@@ -130,11 +130,30 @@ append ''
 append '	handle @authed {'
 append "		@ledger host ${LEDGER_GATEWAY_HOSTNAME}"
 append '		handle @ledger {'
-emit_ledger_proxies '			' ''
+append '			@ledger_get {'
+append '				method GET HEAD'
+append '				path_regexp ledger_get ^(/[a-z0-9]+)?/v2/'
+append '			}'
+append '			handle @ledger_get {'
+emit_ledger_proxies '				' ''
+append '			}'
+append '			@ledger_query_post {'
+append '				method POST'
+append '				path_regexp ledger_post ^(/[a-z0-9]+)?/v2/(state/active-contracts|events/events-by-contract-id)$'
+append '			}'
+append '			handle @ledger_query_post {'
+emit_ledger_proxies '				' '_post'
+append '			}'
+append '			respond "Forbidden" 403'
 append '		}'
 append ''
 append "		@validator host ${VALIDATOR_GATEWAY_HOSTNAME}"
 append '		handle @validator {'
+append '			@validator_read {'
+append '				method GET HEAD'
+append '				path_regexp validator_scan ^(/[a-z0-9]+)?/api/validator/v0/scan-proxy(/.*)?$'
+append '			}'
+append '			handle @validator_read {'
 
 for name in $COMPLETE; do
 	upper=$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')
@@ -149,6 +168,8 @@ for name in $COMPLETE; do
 done
 
 emit_proxy '			' "${VALIDATOR_UPSTREAM}" "${VALIDATOR_UPSTREAM_HOST}"
+append '			}'
+append '			respond "Forbidden" 403'
 append '		}'
 append ''
 append "		@auth host ${AUTH_GATEWAY_HOSTNAME}"

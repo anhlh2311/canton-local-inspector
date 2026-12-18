@@ -8,6 +8,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { LEDGER_GATEWAY_SECRET_HEADER, ledgerGatewayHeaders } from './lib/ledgerGateway.js'
 import { applyLighthouseAuth } from './lib/lighthouseAuth.js'
+import { proxyWriteRejection } from './lib/proxyPolicy.js'
 
 /** Read a specific non-VITE_ env var from .env.local / .env (server-side only, never bundled). */
 function readEnvVar(name: string): string | undefined {
@@ -188,6 +189,13 @@ function dynamicProxyPlugin(): Plugin {
         req.on('data', (chunk: Buffer) => chunks.push(chunk))
         req.on('end', () => {
           const body = Buffer.concat(chunks)
+          const rejection = proxyWriteRejection(req.method, targetPath.split('?')[0])
+          if (rejection) {
+            res.statusCode = rejection.status
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(rejection.body))
+            return
+          }
           const incoming = { ...req.headers }
           delete incoming[LEDGER_GATEWAY_SECRET_HEADER]
           delete incoming['X-Ledger-Gateway-Secret']

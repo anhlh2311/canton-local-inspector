@@ -3,6 +3,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { ledgerGatewayHeaders } from '../../lib/ledgerGateway.js'
 import { applyLighthouseAuth } from '../../lib/lighthouseAuth.js'
+import { proxyWriteRejection } from '../../lib/proxyPolicy.js'
 
 const router = Router()
 
@@ -64,6 +65,11 @@ router.use((req, res, next) => {
 
   // Everything after the encodedOrigin segment
   const restPath = '/' + segments.slice(1).join('/')
+
+  const rejection = proxyWriteRejection(req.method, restPath)
+  if (rejection) {
+    return res.status(rejection.status).json(rejection.body)
+  }
 
   // Forward original query params
   const queryParams = new URLSearchParams()

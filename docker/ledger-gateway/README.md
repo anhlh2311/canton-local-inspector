@@ -133,6 +133,16 @@ HTTP ledger/validator/Keycloak calls still need the secret. Cron and the local i
 
 NPM Proxy Hosts must have Websockets enabled (they already do if HTTP through the gateway works).
 
+## Write denial
+
+HTTP requests that present `X-Ledger-Gateway-Secret` are still limited by path:
+
+- Ledger host: `GET` and `HEAD` under `/v2/`, plus `POST /v2/state/active-contracts` and `POST /v2/events/events-by-contract-id`. Tenant prefixes such as `/mcph` are included. Other methods, including command submission and party allocation, return 403.
+- Validator host: `GET` and `HEAD` under `/api/validator/v0/scan-proxy/`. Other validator calls return 403.
+- Auth host: unchanged. Only the OAuth token `POST` is proxied.
+
+The active-contract WebSocket upgrade remains outside this check. Regenerating this Caddyfile on the jump host is required before the 403s take effect.
+
 ## 502 from `/api/auth/token`
 
 `{"error":"Token exchange failed"}` with an empty body means Vercel reached the gateway and Caddy accepted the secret, then **Caddy could not complete the hop to Keycloak**. A missing secret is `401 Unauthorized`, not 502.

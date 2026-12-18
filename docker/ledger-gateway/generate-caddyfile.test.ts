@@ -44,4 +44,17 @@ describe('generate-caddyfile ACS websocket', () => {
     expect(out).toContain('@sanctum_ledger_ws path /sanctum /sanctum/*')
     expect(out.indexOf('handle @acs_ws')).toBeLessThan(authedIdx)
   })
+
+  it('rejects ledger writes and validator calls outside scan-proxy', () => {
+    const out = generate()
+    const ledger = out.indexOf('handle @ledger {')
+    const validator = out.indexOf('handle @validator {')
+    const auth = out.indexOf('handle @auth {')
+    expect(ledger).toBeGreaterThan(0)
+    expect(out.indexOf('path_regexp ledger_post ^(/[a-z0-9]+)?/v2/(state/active-contracts|events/events-by-contract-id)$', ledger)).toBeGreaterThan(ledger)
+    expect(out.indexOf('respond "Forbidden" 403', ledger)).toBeLessThan(validator)
+    expect(out.indexOf('path_regexp validator_scan ^(/[a-z0-9]+)?/api/validator/v0/scan-proxy(/.*)?$', validator)).toBeGreaterThan(validator)
+    expect(out.indexOf('respond "Forbidden" 403', validator)).toBeLessThan(auth)
+    expect(out.indexOf('handle @acs_ws')).toBeLessThan(out.indexOf('handle @authed'))
+  })
 })

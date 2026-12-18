@@ -3,6 +3,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { ledgerGatewayHeaders } from '../../lib/ledgerGateway.js'
 import { applyLighthouseAuth } from '../../lib/lighthouseAuth.js'
+import { proxyWriteRejection } from '../../lib/proxyPolicy.js'
 
 /**
  * Local proxy for Vite-style proxy paths used when VITE_DEPLOY_ENV=local.
@@ -164,6 +165,10 @@ router.use((req, res, next) => {
       return res.status(400).json({ error: 'Invalid base64url-encoded origin' })
     }
     const restPath = remoteMatch[2]
+    const rejection = proxyWriteRejection(req.method, restPath)
+    if (rejection) {
+      return res.status(rejection.status).json(rejection.body)
+    }
     const fullUrl = targetOrigin + restPath
     const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''
     try {
