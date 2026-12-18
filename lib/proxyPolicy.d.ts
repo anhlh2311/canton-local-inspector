@@ -26,6 +26,25 @@ export declare function proxyWriteRejection(
   pathname: string,
 ): ProxyWriteRejection | null
 
+export interface GuardedProxySuccess {
+  ok: true
+  url: URL
+  rejection: ProxyWriteRejection | null
+}
+
+export interface GuardedProxyFailure {
+  ok: false
+  status: number
+  body: { error: string }
+}
+
+export declare function guardProxyRequest(
+  method: string | null | undefined,
+  targetOrigin: string,
+  restPath: string,
+  extraQuery?: string,
+): GuardedProxySuccess | GuardedProxyFailure
+
 export declare function hostnameOf(originOrUrl: string): string
 
 export declare function allowedProxyHosts(

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   LIGHTHOUSE_PROXY_HOSTS,
   allowedProxyHosts,
+  guardProxyRequest,
   isAllowedProxyHost,
   proxyRequestDecision,
   proxyWriteRejection,
@@ -67,6 +68,65 @@ describe('proxyRequestDecision', () => {
   it('returns a 403 body only when the decision denies the call', () => {
     expect(proxyWriteRejection('POST', '/v2/state/active-contracts')).toBeNull()
     expect(proxyWriteRejection('POST', '/v2/commands/submit-and-wait')).toEqual({
+      status: 403,
+      body: { error: 'Ledger write is not allowed through the inspector proxy' },
+    })
+  })
+
+  it('allows json-api query posts and rejects json-api writes', () => {
+    expect(proxyRequestDecision('GET', '/api/json-api/v2/version').allowed).toBe(true)
+    expect(proxyRequestDecision('POST', '/api/json-api/v2/state/active-contracts').allowed).toBe(true)
+    expect(proxyRequestDecision('POST', '/api/json-api/v2/events/events-by-contract-id').allowed).toBe(true)
+    expect(proxyRequestDecision('POST', '/kairo/v2/state/active-contracts').allowed).toBe(true)
+    for (const path of [
+      '/api/json-api/v2/commands/submit-and-wait',
+      '/api/json-api/v2/parties',
+      '/api/json-api/v2/users/alice/rights',
+      '/api/json-api/v2/packages',
+    ]) {
+      expect(proxyRequestDecision('POST', path)).toEqual({
+        allowed: false,
+        reason: 'Ledger write is not allowed through the inspector proxy',
+      })
+    }
+  })
+})
+
+describe('guardProxyRequest', () => {
+  it('rejects a decoded origin that is not scheme, host, and port', () => {
+    for (const origin of [
+      'https://inspector-ledger.example/v2/commands/submit-and-wait?',
+      'https://inspector-ledger.example/api/validator/v0/register?',
+      'https://inspector-ledger.example/v2/parties#',
+      'https://user:pass@inspector-ledger.example',
+    ]) {
+      expect(guardProxyRequest('POST', origin, '/v2/state/active-contracts')).toEqual({
+        ok: false,
+        status: 403,
+        body: { error: 'Proxy origin must be scheme, host, and port only' },
+      })
+    }
+  })
+
+  it('judges the pathname of the URL that will be requested', () => {
+    const allowed = guardProxyRequest(
+      'POST',
+      'https://inspector-ledger.example',
+      '/api/json-api/v2/state/active-contracts',
+    )
+    expect(allowed.ok).toBe(true)
+    if (!allowed.ok) return
+    expect(allowed.rejection).toBeNull()
+    expect(allowed.url.pathname).toBe('/api/json-api/v2/state/active-contracts')
+    expect(allowed.url.href).toBe(
+      'https://inspector-ledger.example/api/json-api/v2/state/active-contracts',
+    )
+
+    const denied = guardProxyRequest('POST', 'https://inspector-ledger.example', '/api/json-api/v2/parties')
+    expect(denied.ok).toBe(true)
+    if (!denied.ok) return
+    expect(denied.url.pathname).toBe('/api/json-api/v2/parties')
+    expect(denied.rejection).toEqual({
       status: 403,
       body: { error: 'Ledger write is not allowed through the inspector proxy' },
     })

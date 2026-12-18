@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { ledgerGatewayHeaders } from '../lib/ledgerGateway.js'
 import { applyLighthouseAuth } from '../lib/lighthouseAuth.js'
-import { allowedProxyHosts, isAllowedProxyHost, proxyWriteRejection } from '../lib/proxyPolicy.js'
+import { allowedProxyHosts, guardProxyRequest, isAllowedProxyHost } from '../lib/proxyPolicy.js'
 import { Redis } from '@upstash/redis'
 import { authorizeSession } from '../lib/sessionAuth.js'
 
@@ -107,22 +107,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
   const queryString = queryParams.toString()
-  const fullUrl = targetOrigin + restPath + (queryString ? `?${queryString}` : '')
+  const guarded = guardProxyRequest(req.method, targetOrigin, restPath, queryString)
+  if (!guarded.ok) {
+    return res.status(guarded.status).json(guarded.body)
+  }
+  const fullUrl = guarded.url.href
 
   // Check if targeting localhost — serverless functions can't reach the user's machine
-  try {
-    const targetHost = new URL(targetOrigin).hostname
-    if (targetHost === 'localhost' || targetHost === '127.0.0.1') {
-      return res.status(400).json({
-        error: 'Cannot connect to localhost from Vercel',
-        details: 'Localhost nodes are not reachable from cloud-hosted deployments. Use "yarn dev" for local development, or expose your Canton node via a tunnel (ngrok, cloudflared) and use the public URL instead.',
-      })
-    }
-  } catch { /* continue */ }
+  const targetHost = guarded.url.hostname
+  if (targetHost === 'localhost' || targetHost === '127.0.0.1') {
+    return res.status(400).json({
+      error: 'Cannot connect to localhost from Vercel',
+      details: 'Localhost nodes are not reachable from cloud-hosted deployments. Use "yarn dev" for local development, or expose your Canton node via a tunnel (ngrok, cloudflared) and use the public URL instead.',
+    })
+  }
 
-  const rejection = proxyWriteRejection(req.method, restPath)
-  if (rejection) {
-    return res.status(rejection.status).json(rejection.body)
+  if (guarded.rejection) {
+    return res.status(guarded.rejection.status).json(guarded.rejection.body)
   }
 
   const allowedHosts = allowedProxyHosts(process.env.CANTON_ALLOWED_TARGETS, [
@@ -146,6 +147,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const fetchOptions: RequestInit = {
       method: req.method,
       headers,
+      redirect: 'manual',
     }
 
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.body) {

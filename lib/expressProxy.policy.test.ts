@@ -51,4 +51,31 @@ describe('express remote proxies', () => {
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: 'Ledger write is not allowed through the inspector proxy' })
   })
+
+  it('rejects an encoded origin that hides a write path', async () => {
+    const hidden = Buffer.from('https://inspector-ledger.example/v2/commands/submit-and-wait?').toString('base64url')
+    const api = express()
+    api.use(express.json())
+    api.use('/api/proxy', apiProxy)
+    const apiListener = await listen(api)
+    servers.push(apiListener.server)
+    const apiRes = await fetch(
+      `http://127.0.0.1:${apiListener.port}/api/proxy/${hidden}/v2/state/active-contracts`,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+    )
+    expect(apiRes.status).toBe(403)
+    expect(await apiRes.json()).toEqual({ error: 'Proxy origin must be scheme, host, and port only' })
+
+    const remote = express()
+    remote.use(express.json())
+    remote.use(localProxy)
+    const remoteListener = await listen(remote)
+    servers.push(remoteListener.server)
+    const remoteRes = await fetch(
+      `http://127.0.0.1:${remoteListener.port}/proxy/remote/${hidden}/v2/state/active-contracts`,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+    )
+    expect(remoteRes.status).toBe(403)
+    expect(await remoteRes.json()).toEqual({ error: 'Proxy origin must be scheme, host, and port only' })
+  })
 })

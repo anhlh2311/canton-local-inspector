@@ -3,7 +3,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { ledgerGatewayHeaders } from '../../lib/ledgerGateway.js'
 import { applyLighthouseAuth } from '../../lib/lighthouseAuth.js'
-import { proxyWriteRejection } from '../../lib/proxyPolicy.js'
+import { guardProxyRequest } from '../../lib/proxyPolicy.js'
 
 const router = Router()
 
@@ -66,11 +66,6 @@ router.use((req, res, next) => {
   // Everything after the encodedOrigin segment
   const restPath = '/' + segments.slice(1).join('/')
 
-  const rejection = proxyWriteRejection(req.method, restPath)
-  if (rejection) {
-    return res.status(rejection.status).json(rejection.body)
-  }
-
   // Forward original query params
   const queryParams = new URLSearchParams()
   for (const [key, value] of Object.entries(req.query)) {
@@ -81,18 +76,19 @@ router.use((req, res, next) => {
     }
   }
   const queryString = queryParams.toString()
-  const fullUrl = targetOrigin + restPath + (queryString ? `?${queryString}` : '')
+  const guarded = guardProxyRequest(req.method, targetOrigin, restPath, queryString)
+  if (!guarded.ok) {
+    return res.status(guarded.status).json(guarded.body)
+  }
+  if (guarded.rejection) {
+    return res.status(guarded.rejection.status).json(guarded.rejection.body)
+  }
+  const targetUrl = guarded.url
+  const fullUrl = targetUrl.href
 
   // Validate target URL
   if (!isAllowedTarget(fullUrl) && !targetOrigin.startsWith('https://')) {
     return res.status(403).json({ error: `Target URL not allowed: ${targetOrigin}` })
-  }
-
-  let targetUrl: URL
-  try {
-    targetUrl = new URL(fullUrl)
-  } catch {
-    return res.status(400).json({ error: `Invalid target URL: ${fullUrl}` })
   }
 
   const isHttps = targetUrl.protocol === 'https:'

@@ -87,7 +87,7 @@ sequenceDiagram
 - **JWT cookie**: `canton-session`, signed with `AUTH_SECRET` via HS256 (jose library)
 - **HttpOnly + Secure + SameSite=Lax**: Cannot be read by JavaScript, HTTPS only
 - **24-hour expiry**: User re-authenticates daily
-- **Role refresh**: `GET /api/auth/session` reads the JWT but refreshes the role from Redis on every call, so admin role changes take effect immediately
+- **Role refresh**: `GET /api/auth/session` reads the JWT and refreshes the role from Redis when that user record is present, so an admin role change shows up on the next poll. When the Redis user is gone, the route returns 200 `{ user: null }`. When Redis throws, the route can keep the role from the JWT.
 - **Polling**: Client polls `/api/auth/session` every 5 minutes to detect role changes or session expiry
 
 ### Local Development Bypass
@@ -216,7 +216,7 @@ Editors should create a **separate read-only OAuth client** for the inspector, n
 - **No client-side secrets for Google auth**: Google OAuth client secret is server-side only
 - **Canton secrets separated by role**: Admin secrets in Redis, editor secrets in browser only
 - **HttpOnly cookies**: Session token cannot be stolen via XSS
-- **Role verification**: `/api/auth/session` and the token, proxy, nodes, credentials, admin, and template handlers load the user from Redis on each call. A deleted user receives 401. A demoted admin receives 403 on admin routes. The React app still polls `/api/auth/session` every 5 minutes for what the UI shows.
+- **Role verification**: The token, proxy, nodes, credentials, admin, and template handlers load the user from Redis on each call. A deleted user receives 401. A demoted admin receives 403 on admin routes. Those handlers return 503 when Redis is missing or throws. `GET /api/auth/session` returns 200 `{ user: null }` when the Redis user is gone, and if Redis throws it can keep the role from the JWT. The React app still polls `/api/auth/session` every 5 minutes for what the UI shows.
 - **Invite consumption**: Invites are deleted from Redis on first use (one-time activation)
 - **Admin self-protection**: Admin cannot demote or remove themselves
 - **CSRF protection**: SameSite=Lax cookie attribute prevents cross-site request forgery

@@ -8,7 +8,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { LEDGER_GATEWAY_SECRET_HEADER, ledgerGatewayHeaders } from './lib/ledgerGateway.js'
 import { applyLighthouseAuth } from './lib/lighthouseAuth.js'
-import { proxyWriteRejection } from './lib/proxyPolicy.js'
+import { guardProxyRequest } from './lib/proxyPolicy.js'
 import { resolveTokenAudience } from './lib/tokenAudience.js'
 
 /** Read a specific non-VITE_ env var from .env.local / .env (server-side only, never bundled). */
@@ -189,22 +189,28 @@ function dynamicProxyPlugin(): Plugin {
         }
 
         const targetPath = match[2]
-        const targetUrl = new URL(targetPath, targetOrigin)
-        const isHttps = targetUrl.protocol === 'https:'
-        const transport = isHttps ? https : http
 
         // Collect request body
         const chunks: Buffer[] = []
         req.on('data', (chunk: Buffer) => chunks.push(chunk))
         req.on('end', () => {
           const body = Buffer.concat(chunks)
-          const rejection = proxyWriteRejection(req.method, targetPath.split('?')[0])
-          if (rejection) {
-            res.statusCode = rejection.status
+          const guarded = guardProxyRequest(req.method, targetOrigin, targetPath)
+          if (!guarded.ok) {
+            res.statusCode = guarded.status
             res.setHeader('Content-Type', 'application/json')
-            res.end(JSON.stringify(rejection.body))
+            res.end(JSON.stringify(guarded.body))
             return
           }
+          if (guarded.rejection) {
+            res.statusCode = guarded.rejection.status
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(guarded.rejection.body))
+            return
+          }
+          const targetUrl = guarded.url
+          const isHttps = targetUrl.protocol === 'https:'
+          const transport = isHttps ? https : http
           const incoming = { ...req.headers }
           delete incoming[LEDGER_GATEWAY_SECRET_HEADER]
           delete incoming['X-Ledger-Gateway-Secret']

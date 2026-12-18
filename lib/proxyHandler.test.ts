@@ -103,5 +103,24 @@ describe('api/proxy write and host guards', () => {
     expect(String(fetchMock.mock.calls[0][0])).toBe(
       'https://inspector-ledger.example/mcph/v2/state/active-contracts',
     )
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: 'manual' })
+  })
+
+  it('rejects a decoded origin whose path hides the write', async () => {
+    vi.stubEnv('AUTH_SECRET', '')
+    vi.stubEnv('NEXTAUTH_SECRET', '')
+    vi.stubEnv('CANTON_ALLOWED_TARGETS', 'https://inspector-ledger.example')
+
+    for (const hidden of [
+      'https://inspector-ledger.example/v2/commands/submit-and-wait?',
+      'https://inspector-ledger.example/api/validator/v0/register?',
+    ]) {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      const res = await callProxy(`${encodeOrigin(hidden)}/v2/state/active-contracts`, 'POST')
+      expect(res.statusCode).toBe(403)
+      expect(res.body).toEqual({ error: 'Proxy origin must be scheme, host, and port only' })
+      expect(fetchMock).not.toHaveBeenCalled()
+    }
   })
 })

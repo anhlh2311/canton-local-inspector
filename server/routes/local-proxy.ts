@@ -3,7 +3,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { ledgerGatewayHeaders } from '../../lib/ledgerGateway.js'
 import { applyLighthouseAuth } from '../../lib/lighthouseAuth.js'
-import { proxyWriteRejection } from '../../lib/proxyPolicy.js'
+import { guardProxyRequest } from '../../lib/proxyPolicy.js'
 
 /**
  * Local proxy for Vite-style proxy paths used when VITE_DEPLOY_ENV=local.
@@ -165,18 +165,15 @@ router.use((req, res, next) => {
       return res.status(400).json({ error: 'Invalid base64url-encoded origin' })
     }
     const restPath = remoteMatch[2]
-    const rejection = proxyWriteRejection(req.method, restPath)
-    if (rejection) {
-      return res.status(rejection.status).json(rejection.body)
+    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : ''
+    const guarded = guardProxyRequest(req.method, targetOrigin, restPath, qs)
+    if (!guarded.ok) {
+      return res.status(guarded.status).json(guarded.body)
     }
-    const fullUrl = targetOrigin + restPath
-    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''
-    try {
-      const targetUrl = new URL(fullUrl + qs)
-      return forwardRequest(req, res, targetUrl)
-    } catch {
-      return res.status(400).json({ error: `Invalid target URL: ${fullUrl}` })
+    if (guarded.rejection) {
+      return res.status(guarded.rejection.status).json(guarded.rejection.body)
     }
+    return forwardRequest(req, res, guarded.url)
   }
 
   next()
