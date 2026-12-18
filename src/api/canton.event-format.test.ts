@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   buildAnyPartyTemplateFilter,
   buildInterfaceFilter,
+  buildPartiesInterfaceFilter,
+  buildPartiesTemplateFilter,
   buildTemplateFilter,
   buildWildcardFilter,
 } from './canton'
@@ -73,6 +75,34 @@ describe('active-contracts request shape', () => {
     })
     expect(body.eventFormat.verbose).toBe(true)
     expect(body.activeAtOffset).toBeUndefined()
+  })
+
+  it('puts the same template filter on every party in a bulk query', () => {
+    const body = buildPartiesTemplateFilter(['party::a', 'party::b'], '#pkg:Mod:Template', '9')
+
+    expect(body.activeAtOffset).toBe('9')
+    expect(body.eventFormat.verbose).toBe(true)
+    expect(Object.keys(body.eventFormat.filtersByParty ?? {})).toEqual(['party::a', 'party::b'])
+    expect(body.eventFormat.filtersByParty?.['party::b']).toEqual(
+      body.eventFormat.filtersByParty?.['party::a'],
+    )
+    expect(body.eventFormat.filtersByParty?.['party::a'].cumulative[0].identifierFilter.TemplateFilter)
+      .toEqual({ value: { templateId: '#pkg:Mod:Template', includeCreatedEventBlob: false } })
+  })
+
+  it('puts the same interface filter on every party in a bulk query', () => {
+    const body = buildPartiesInterfaceFilter(['party::a', 'party::b'], '#pkg:Mod:Holding')
+
+    expect(body.eventFormat.filtersByParty?.['party::a'].cumulative[0].identifierFilter.InterfaceFilter)
+      .toEqual({
+        value: {
+          interfaceId: '#pkg:Mod:Holding',
+          includeCreatedEventBlob: false,
+          includeInterfaceView: true,
+        },
+      })
+    expect(body.eventFormat.filtersByParty?.['party::b'].cumulative[0].identifierFilter.InterfaceFilter?.value.interfaceId)
+      .toBe('#pkg:Mod:Holding')
   })
 
   it('nests a party wildcard under eventFormat', () => {

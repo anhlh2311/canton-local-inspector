@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Layers,
+  Users,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -28,6 +29,7 @@ import { themeAtom } from '@/stores/nodeStore'
 import { useActiveContracts, useFlatUsers, useLedgerEnd, useNodeConfig, useDiscoverTemplates } from '@/hooks/useCantonQuery'
 import { buildTemplateFilter, buildInterfaceFilter, getAuthToken, getEventsByContractId } from '@/api/canton'
 import { cn, truncateId } from '@/lib/utils'
+import { BulkQueryTab } from '@/components/contracts/BulkQueryTab'
 import type { ActiveContract } from '@/types/canton'
 
 // Badge style helpers — conditionally switch between light/dark since Tailwind v4
@@ -887,7 +889,7 @@ export function ContractsPage() {
       </div>
 
       <Tabs defaultValue="template" key={node.id}>
-        <TabsList>
+        <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="template" className="gap-1.5">
             <Filter className="h-3.5 w-3.5" />
             By Template
@@ -900,6 +902,10 @@ export function ContractsPage() {
             <Hash className="h-3.5 w-3.5" />
             By Contract ID
           </TabsTrigger>
+          <TabsTrigger value="bulk" className="gap-1.5">
+            <Users className="h-3.5 w-3.5" />
+            Bulk Query
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="template">
@@ -910,6 +916,9 @@ export function ContractsPage() {
         </TabsContent>
         <TabsContent value="contract-id">
           <ContractIdTab />
+        </TabsContent>
+        <TabsContent value="bulk" forceMount className="data-[state=inactive]:hidden">
+          <BulkQueryTab />
         </TabsContent>
       </Tabs>
     </div>

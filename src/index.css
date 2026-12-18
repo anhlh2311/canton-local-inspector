@@ -73,3 +73,8 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-muted-foreground);
 }
+
+/* forceMount keeps an inactive tab panel in the DOM. Radix does not hide it. */
+[role="tabpanel"][data-state="inactive"] {
+  display: none;
+}

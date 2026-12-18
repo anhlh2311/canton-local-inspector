@@ -1086,6 +1086,49 @@ export function buildInterfaceFilter(partyId: string, interfaceId: string): Acti
   }, true)
 }
 
+function filtersForParties(
+  partyIds: string[],
+  identifierFilter: {
+    TemplateFilter?: { value: { templateId: string; includeCreatedEventBlob: boolean } }
+    InterfaceFilter?: { value: { interfaceId: string; includeCreatedEventBlob: boolean; includeInterfaceView: boolean } }
+  },
+): ActiveContractsFilter['filtersByParty'] {
+  const entry = { cumulative: [{ identifierFilter }] }
+  const filtersByParty: NonNullable<ActiveContractsFilter['filtersByParty']> = {}
+  for (const partyId of partyIds) {
+    if (partyId) filtersByParty[partyId] = entry
+  }
+  return filtersByParty
+}
+
+/** Same template filter for many parties in one active-contracts request. */
+export function buildPartiesTemplateFilter(
+  partyIds: string[],
+  templateId: string,
+  activeAtOffset?: string,
+): ActiveContractsRequest {
+  return acsQuery({
+    filtersByParty: filtersForParties(partyIds, {
+      TemplateFilter: { value: { templateId, includeCreatedEventBlob: false } },
+    }),
+  }, true, activeAtOffset)
+}
+
+/** Same interface filter for many parties in one active-contracts request. */
+export function buildPartiesInterfaceFilter(
+  partyIds: string[],
+  interfaceId: string,
+  activeAtOffset?: string,
+): ActiveContractsRequest {
+  return acsQuery({
+    filtersByParty: filtersForParties(partyIds, {
+      InterfaceFilter: {
+        value: { interfaceId, includeCreatedEventBlob: false, includeInterfaceView: true },
+      },
+    }),
+  }, true, activeAtOffset)
+}
+
 export function buildWildcardFilter(partyId: string): ActiveContractsRequest {
   return acsQuery({
     filtersByParty: {

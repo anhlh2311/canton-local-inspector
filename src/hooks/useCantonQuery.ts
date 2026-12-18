@@ -246,6 +246,32 @@ export function useDiscoverTemplates(partyId: string | undefined) {
   })
 }
 
+/** Network template index for pickers that are not scoped to one party. */
+export function useTemplateCatalog() {
+  const node = useNodeConfig()
+  return useQuery({
+    queryKey: ['template-catalog', node.id, node.network ?? ''],
+    queryFn: async () => {
+      try {
+        const networkKey = node.network || node.id
+        let index = await api.fetchTemplateIndex(networkKey)
+        if ((!index.updatedAt || index.templates.length === 0) && !node.network) {
+          const nameLower = node.name.toLowerCase()
+          const inferred = ['mainnet', 'testnet', 'devnet'].find((n) => nameLower.includes(n))
+          if (inferred) {
+            const inferredIndex = await api.fetchTemplateIndex(inferred)
+            if (inferredIndex.updatedAt && inferredIndex.templates.length > 0) index = inferredIndex
+          }
+        }
+        return index.templates
+      } catch {
+        return []
+      }
+    },
+    staleTime: 60_000,
+  })
+}
+
 export function usePackageDiscovery(partyId: string | undefined) {
   const node = useNodeConfig()
   return useQuery({
