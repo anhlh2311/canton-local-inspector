@@ -905,8 +905,12 @@ async function fetchOAuth2Token(node: NodeConfig, audience: string): Promise<str
   // Both Vercel and local dev: use the /api/auth/token endpoint.
   // On Vercel: served by the serverless function (reads CANTON_NODES_AUTH from env or Redis).
   // On local dev: served by the Vite dev server plugin (reads CANTON_NODES_AUTH from .env).
-  // Client secret never touches the browser — only nodeId and audience are sent.
-  const res = await axios.post('/api/auth/token', { audience, nodeId: node.id })
+  // Client secret never touches the browser — only nodeId and target are sent.
+  const target =
+    node.auth.mode === 'oauth2' && node.auth.validatorAudience && audience === node.auth.validatorAudience
+      ? 'validator'
+      : 'ledger'
+  const res = await axios.post('/api/auth/token', { nodeId: node.id, target })
   return res.data.access_token
 }
 

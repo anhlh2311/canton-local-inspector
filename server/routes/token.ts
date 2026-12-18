@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { ledgerGatewayHeaders } from '../../lib/ledgerGateway.js'
+import { resolveTokenAudience } from '../../lib/tokenAudience.js'
 
 const router = Router()
 
@@ -32,7 +33,7 @@ function getNodeAuthFromEnv(nodeId?: string): NodeAuthConfig | null {
 }
 
 router.post('/', async (req, res) => {
-  const { audience, nodeId } = req.body ?? {}
+  const { nodeId } = req.body ?? {}
   const auth = getNodeAuthFromEnv(nodeId)
 
   if (!auth) {
@@ -42,6 +43,11 @@ router.post('/', async (req, res) => {
         ? `No credentials for node "${nodeId}". Configure CANTON_NODES_AUTH env var.`
         : 'Configure CANTON_OAUTH2_* or CANTON_NODES_AUTH env vars.',
     })
+  }
+
+  const resolved = resolveTokenAudience(auth, req.body ?? {})
+  if (!resolved.ok) {
+    return res.status(resolved.status).json({ error: resolved.error })
   }
 
   try {
@@ -55,7 +61,7 @@ router.post('/', async (req, res) => {
         grant_type: 'client_credentials',
         client_id: auth.clientId,
         client_secret: auth.clientSecret,
-        audience: audience || auth.audience || '',
+        audience: resolved.audience,
       }).toString(),
     })
 

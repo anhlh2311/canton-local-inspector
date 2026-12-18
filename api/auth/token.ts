@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { jwtVerify } from 'jose'
 import { Redis } from '@upstash/redis'
 import { ledgerGatewayHeaders } from '../../lib/ledgerGateway.js'
+import { resolveTokenAudience } from '../../lib/tokenAudience.js'
 
 /**
  * OAuth2 token exchange serverless function.
@@ -76,7 +77,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: 'Authentication required' })
   }
 
-  const { audience, nodeId } = req.body ?? {}
+  const { nodeId } = req.body ?? {}
 
   // Priority 1: Environment variables
   let auth: NodeAuthConfig | null = getNodeAuthFromEnv(nodeId)
@@ -95,6 +96,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     })
   }
 
+  const resolved = resolveTokenAudience(auth, req.body ?? {})
+  if (!resolved.ok) {
+    return res.status(resolved.status).json({ error: resolved.error })
+  }
+
   try {
     const response = await fetch(auth.tokenUrl, {
       method: 'POST',
@@ -106,7 +112,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         grant_type: 'client_credentials',
         client_id: auth.clientId,
         client_secret: auth.clientSecret,
-        audience: audience || auth.audience || '',
+        audience: resolved.audience,
       }).toString(),
     })
 

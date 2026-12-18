@@ -9,6 +9,7 @@ import https from 'node:https'
 import { LEDGER_GATEWAY_SECRET_HEADER, ledgerGatewayHeaders } from './lib/ledgerGateway.js'
 import { applyLighthouseAuth } from './lib/lighthouseAuth.js'
 import { proxyWriteRejection } from './lib/proxyPolicy.js'
+import { resolveTokenAudience } from './lib/tokenAudience.js'
 
 /** Read a specific non-VITE_ env var from .env.local / .env (server-side only, never bundled). */
 function readEnvVar(name: string): string | undefined {
@@ -112,7 +113,7 @@ function dynamicProxyPlugin(): Plugin {
         req.on('end', async () => {
           try {
             const body = JSON.parse(Buffer.concat(chunks).toString())
-            const { nodeId, audience } = body
+            const { nodeId } = body
 
             // Look up credentials from CANTON_NODES_AUTH (read directly from .env, never bundled)
             const nodesAuthRaw = readEnvVar('CANTON_NODES_AUTH')
@@ -126,6 +127,14 @@ function dynamicProxyPlugin(): Plugin {
             if (!creds) {
               res.statusCode = 500
               res.end(JSON.stringify({ error: `No credentials for node "${nodeId}" in CANTON_NODES_AUTH` }))
+              return
+            }
+
+            const resolved = resolveTokenAudience(creds, body)
+            if (!resolved.ok) {
+              res.statusCode = resolved.status
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ error: resolved.error }))
               return
             }
 
@@ -143,7 +152,7 @@ function dynamicProxyPlugin(): Plugin {
                 grant_type: 'client_credentials',
                 client_id: creds.clientId,
                 client_secret: creds.clientSecret,
-                audience: audience || creds.audience || '',
+                audience: resolved.audience,
               }).toString(),
             })
 
