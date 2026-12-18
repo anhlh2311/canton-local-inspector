@@ -17,6 +17,7 @@ import {
 import type { TemplateIndexEntry } from '@/api/canton'
 import { useLedgerEnd, useNodeConfig, useTemplateCatalog } from '@/hooks/useCantonQuery'
 import { queryPartiesByFilter, type BulkQueryPartyResult } from '@/lib/bulkContractQuery'
+import { stampedExportName } from '@/lib/exportName'
 import { KNOWN_INTERFACE_OPTIONS } from '@/lib/knownInterfaces'
 import { parsePartyFile, type PartyRecord } from '@/lib/partyFile'
 import { cn } from '@/lib/utils'
@@ -343,7 +344,7 @@ export function BulkQueryTab() {
         .map(csvCell)
         .join(',')
     })
-    download(`bulk-contracts-${mode}.csv`, [header.join(','), ...lines].join('\n'), 'text/csv')
+    download(stampedExportName(`bulk-contracts-${mode}`, 'csv'), [header.join(','), ...lines].join('\n'), 'text/csv')
   }
 
   function exportContracts() {
@@ -361,7 +362,7 @@ export function BulkQueryTab() {
         createArgument: event?.createArgument ?? {},
       }
     }))
-    download(`bulk-contracts-${mode}.json`, JSON.stringify(payload, null, 2), 'application/json')
+    download(stampedExportName(`bulk-contracts-${mode}`, 'json'), JSON.stringify(payload, null, 2), 'application/json')
   }
 
   const preview = parties.slice(0, 8)

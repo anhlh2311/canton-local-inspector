@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { stampedExportName } from '@/lib/exportName'
 import type { ActiveContract } from '@/types/canton'
 
 type ExportFormat = 'json' | 'csv'
@@ -44,7 +45,7 @@ function exportJSON(contracts: ActiveContract[], filename: string) {
   }).filter(Boolean)
 
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  downloadBlob(blob, `${filename}.json`)
+  downloadBlob(blob, stampedExportName(filename, 'json'))
 }
 
 function exportCSV(contracts: ActiveContract[], filename: string) {
@@ -67,7 +68,7 @@ function exportCSV(contracts: ActiveContract[], filename: string) {
   ]
 
   const blob = new Blob([csvLines.join('\n')], { type: 'text/csv' })
-  downloadBlob(blob, `${filename}.csv`)
+  downloadBlob(blob, stampedExportName(filename, 'csv'))
 }
 
 function downloadBlob(blob: Blob, filename: string) {
